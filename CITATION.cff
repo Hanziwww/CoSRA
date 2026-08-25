@@ -1,11 +1,12 @@
 cff-version: 1.2.0
-message: "If you use CoSRA, cite the dataset and the accompanying Data Descriptor."
-title: "CoSRA mouse cochlea atlas"
-type: dataset
+message: "If you use CoSRA, cite the accompanying Data Descriptor and dataset release."
+title: "CoSRA mouse cochlea atlas pipeline"
+type: software
 version: 1.1.0
 date-released: 2026-08-25
 authors:
-  - name: "Chunjie Tian"
-doi: "DOI_INPUT_REQUIRED"
+  - family-names: "Tian"
+    given-names: "Chunjie"
 repository-code: "https://github.com/Hanziwww/CoSRA"
-license: CC-BY-4.0
+url: "https://github.com/Hanziwww/CoSRA/releases/tag/v1.1.0"
+license: BSD-3-Clause
