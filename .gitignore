@@ -1,0 +1,40 @@
+.venv/
+.venv-metadata/
+.venv-cosra/
+.uv-cache-cosra/
+__pycache__/
+*.pyc
+.pytest_cache/
+.pytest-tmp/
+.coverage
+.idea/
+.vscode/
+tmp/
+
+# Raw / intermediate data snapshots are re-creatable from the scripts.
+data/
+data/download_list.*
+*.h5ad
+*.aria2
+
+# Local analysis, manuscript, release-staging, and rendered outputs.
+output/
+outputs/
+reports/
+manuscript/
+publication/
+WORKSPACE_GUIDE.md
+
+# Internal source-audit catalogs retained locally but not in the public code release.
+catalog/catalog_validation.json
+catalog/history/
+catalog/marker_evidence.csv
+catalog/VERSION
+config/cosra_source_decisions.csv
+config/inner_ear_terms.yaml
+config/review_decisions.csv
+config/uberon_inner_ear_terms.json
+
+# CoSRA runtime state and re-creatable caches.
+*.sqlite3
+*.sqlite3-*

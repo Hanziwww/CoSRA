@@ -1,0 +1,129 @@
+schema_version: 1
+project_name: CoSRA
+random_seed: 0
+paths:
+  sample_master: data/processed/sample_master/inner_ear_sample_master.csv
+  source_decisions: config/cosra_source_decisions.csv
+  obs_profile: data/processed/obs_profile
+  h5ad_dir: data/h5ad
+  catalog_dir: catalog
+  output_dir: outputs/cosra
+  queue_db: outputs/cosra/queue.sqlite3
+source_scope:
+  included_species: Mus musculus
+  included_regions: [cochlea, organ_of_Corti, stria_vascularis]
+  included_material: native_primary_tissue
+  queue_fields: [study_accession, organism, material_class, cell_or_nucleus, technology]
+qc:
+  min_genes: 200
+  min_unique_umi: 500
+  mad_multiplier_low: 3.0
+  mad_multiplier_high: 3.0
+  min_sample_cells: 100
+  min_sample_retention: 0.10
+  doublet_rate_per_1000: 0.008
+  doublet_rate_min: 0.008
+  doublet_rate_max: 0.10
+  chunk_cells: 4096
+preprocessing:
+  target_sum: 10000.0
+  hvg_count: 4000
+  lineage_hvg_count: 2000
+  n_pcs: 50
+  graph_pcs: 30
+integration:
+  scvi_latent: 30
+  scvi_hidden: 128
+  scvi_layers: 2
+  scvi_batch_size: 512
+  scvi_train_fraction: 0.80
+  batch_composite_min_gain: 0.05
+  biology_retention_min: 0.90
+  lineage_drop_max: 0.10
+  # User-approved pragmatic reproducibility floor (2026-08-22); 0.80-0.85 is retained with warning.
+  second_seed_cluster_ari_min: 0.80
+clustering:
+  coarse_resolutions: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2]
+  lineage_resolutions: [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0]
+  seeds: [0, 1, 2, 3, 4]
+  median_seed_ari_min: 0.85
+  cluster_jaccard_min: 0.75
+  umap_min_dist: 0.3
+  umap_spread: 1.0
+markers:
+  log2fc_min: 0.5
+  detection_min: 0.25
+  detection_difference_min: 0.15
+  auc_min: 0.65
+  rare_detection_min: 0.40
+  pseudobulk_min_samples: 3
+  pseudobulk_min_cells_per_side: 20
+repair:
+  pilot_cohorts: [SRP334826, SRP375006, SRP543579]
+  leiden_resolution: 0.6
+  leiden_random_state: 0
+  leiden_n_iterations: 2
+  marker_method: t-test
+  marker_n_genes: 100
+  target_sum: 10000.0
+  min_cluster_cells: 20
+  max_ram_gb: 6.0
+atlas:
+  version: 1.0.0
+  hvg_count: 6000
+  mandatory_hvgs_per_cohort: 250
+  target_sum: 10000.0
+  pca_components: 50
+  pca_fit_cells: 50000
+  latent_dimensions: 30
+  hidden_units: 128
+  hidden_layers: 2
+  dropout_rate: 0.1
+  batch_size: 512
+  fallback_batch_size: 256
+  train_fraction: 0.90
+  scvi_max_epochs: 60
+  scvi_early_stopping_patience: 10
+  scanvi_max_epochs: 20
+  samples_per_label: 100
+  validation_folds: 3
+  neighbors: 30
+  leiden_resolutions: [0.8, 0.6, 0.4]
+  leiden_seeds: [0, 1, 2]
+  leiden_ari_min: 0.80
+  seed_prediction_agreement_min: 0.90
+  neighbor_jaccard_min: 0.70
+  batch_composite_min_gain: 0.05
+  biology_retention_min: 0.90
+  biological_covariate_retention_min: 0.85
+  lineage_drop_max: 0.10
+  cv_macro_f1_min: 0.80
+  cv_balanced_accuracy_min: 0.80
+  cv_class_recall_min: 0.60
+  cv_recall_min_cells: 100
+  cv_ece_max: 0.15
+  prediction_probability_min: 0.80
+  prediction_margin_min: 0.20
+  conflict_current_purity_min: 0.80
+  conflict_prediction_fraction_min: 0.20
+  marker_cells_per_cluster: 3000
+  marker_n_genes: 100
+  marker_method: t-test
+  umap_min_dist: 0.3
+  umap_spread: 1.0
+  seeds: [0, 1]
+resources:
+  max_cpu_threads: 8
+  max_ram_gb: 20
+  max_gpu_gb: 20
+  persistent_warning_gb: 10
+  persistent_hard_stop_gb: 15
+  minimum_free_disk_gb: 30
+  max_retries: 1
+output:
+  compression: gzip
+  compression_level: 4
+  figure_dpi: 600
+  png_compress_level: 9
+  figure_min_width_in: 3.6
+  figure_max_width_in: 7.2

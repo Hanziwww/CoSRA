@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cosra"
+version = "0.1.0"
+description = "Cochlear Single-cell Reference Annotation (CoSRA) pipeline"
+requires-python = ">=3.12"
+dependencies = [
+  "anndata==0.13.2",
+  "h5py>=3.16",
+  "numpy>=2.2",
+  "pandas>=2.2",
+  "pyarrow>=17",
+  "pydantic>=2.10",
+  "PyYAML>=6.0",
+  "scipy>=1.14",
+]
+
+[project.optional-dependencies]
+analysis = [
+  "harmonypy==0.2.0",
+  "igraph>=0.11",
+  "leidenalg>=0.10",
+  "matplotlib>=3.10",
+  "pydeseq2==0.5.4",
+  "pyucell>=0.1",
+  "scanpy==1.12.3",
+  "scib-metrics==0.6.0",
+  "scikit-misc==0.5.2",
+  "scikit-learn>=1.6",
+  "scrublet==0.2.3",
+  "scvi-tools==1.5.0.post1",
+  "seaborn>=0.13",
+  "umap-learn>=0.5.7",
+]
+test = ["pytest>=8.3", "psutil>=6.1"]
+
+[project.scripts]
+cosra = "cosra.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["cosra*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --basetemp=.pytest-tmp"
