@@ -17,7 +17,7 @@ from .config import CosraConfig
 from .plot_defaults import configure_scanpy_plotting, umap_adata
 from .publication_release import publication_atlas_path, publication_atlas_root, publication_root
 from .publication_sample_design import apply_publication_sample_design
-from .utils import atomic_output, sha256_file, utc_now, write_json_atomic
+from .utils import recorded_path, atomic_output, sha256_file, utc_now, write_json_atomic
 
 
 STATE_BIASED_MARKERS = {
@@ -602,14 +602,11 @@ def _build_validation_panels(
     qc_path = source_root / "figure_3a_sample_qc_retention.csv"
     _write_csv(qc, qc_path)
     fig, ax = plt.subplots(figsize=(4, 4))
-    colors = np.where(qc["sample_status"].eq("passed"), "#4C72B0", "#C44E52")
-    ax.bar(np.arange(len(qc)), qc["retention"], color=colors, width=0.9)
-    ax.axhline(0.10, color="0.25", linestyle="--", linewidth=1, label="10% exclusion floor")
+    ax.bar(np.arange(len(qc)), qc["retention"], color="#4C72B0", width=0.9)
     ax.set_ylim(0, 1.05)
     ax.set_xlabel("Source-eligible samples")
     ax.set_ylabel("QC retention")
     ax.set_title("Sample-level QC retention")
-    ax.legend(frameon=False, fontsize=7)
     output = figure_root / "Figure_3a_sample_qc_retention.png"
     _save_figure(fig, output, config)
     plt.close(fig)
@@ -722,31 +719,18 @@ def _build_validation_panels(
                 1 - final_validation["l1_15nn_discordance"],
                 1 - final_validation["l2_15nn_discordance"],
             ],
-            "threshold": [0.90, 0.80, 0.70, 0.95, 0.85],
-            "direction": ["higher", "higher", "higher", "higher", "higher"],
         }
     )
-    stability["passed"] = stability["value"] >= stability["threshold"]
     stability_path = source_root / "figure_3d_graph_stability.csv"
     _write_csv(stability, stability_path)
     fig, ax = plt.subplots(figsize=(4, 4))
-    colors = np.where(stability["passed"], "#55A868", "#C44E52")
     y = np.arange(len(stability))
-    ax.barh(y, stability["value"], color=colors)
-    ax.scatter(stability["threshold"], y, marker="|", s=180, color="black", label="Internal threshold")
+    ax.barh(y, stability["value"], color="#4C72B0")
     ax.set_yticks(y, stability["metric"])
     ax.invert_yaxis()
     ax.set_xlim(0, 1.02)
     ax.set_xlabel("Score")
-    ax.set_title("Graph and label stability", pad=28)
-    ax.legend(
-        frameon=False,
-        loc="lower center",
-        bbox_to_anchor=(0.5, 1.005),
-        borderaxespad=0,
-        handlelength=1.0,
-        handletextpad=0.4,
-    )
+    ax.set_title("Graph and label stability")
     ax.tick_params(axis="y", labelsize=7)
     output = figure_root / "Figure_3d_graph_stability.png"
     _save_figure(fig, output, config)
@@ -764,8 +748,6 @@ def _build_validation_panels(
                 "l2_cell_type": str(label),
                 "n_validation_cells": int(values["n_cells"]),
                 "recall": recall,
-                "threshold": 0.60,
-                "passed": recall >= 0.60,
             }
         )
     per_class = pd.DataFrame(per_class_rows).sort_values(
@@ -775,14 +757,11 @@ def _build_validation_panels(
     _write_csv(per_class, per_class_path)
     fig, ax = plt.subplots(figsize=(4, 4))
     y = np.arange(len(per_class))
-    colors = np.where(per_class["passed"], "#55A868", "#C44E52")
-    ax.barh(y, per_class["recall"], color=colors)
-    ax.axvline(0.60, color="0.25", linestyle="--", linewidth=1, label="Internal threshold")
+    ax.barh(y, per_class["recall"], color="#4C72B0")
     ax.set_yticks(y, per_class["l2_cell_type"])
     ax.set_xlim(0, 1.02)
     ax.set_xlabel("Whole-cohort recall")
     ax.set_title("Cross-cohort recall by L2 type")
-    ax.legend(frameon=False, fontsize=7, loc="lower right")
     ax.tick_params(axis="y", labelsize=6)
     output = figure_root / "Figure_3e_cross_cohort_recall.png"
     _save_figure(fig, output, config)
@@ -790,14 +769,14 @@ def _build_validation_panels(
     outputs.append({"path": output, "source": per_class_path})
 
     metric_specs = [
-        ("macro_f1", "Macro-F1", 0.80, False),
-        ("balanced_accuracy", "Balanced accuracy", 0.80, False),
-        ("expected_calibration_error", "Calibration (1-ECE)", 0.85, True),
-        ("minimum_supported_class_recall", "Minimum class recall", 0.60, False),
+        ("macro_f1", "Macro-F1", False),
+        ("balanced_accuracy", "Balanced accuracy", False),
+        ("expected_calibration_error", "Calibration (1-ECE)", True),
+        ("minimum_supported_class_recall", "Minimum class recall", False),
     ]
     fold_rows = []
     for fold in cv_metrics["folds"]:
-        for key, display, threshold, invert in metric_specs:
+        for key, display, invert in metric_specs:
             raw_value = float(fold[key])
             display_value = 1.0 - raw_value if invert else raw_value
             fold_rows.append(
@@ -808,8 +787,6 @@ def _build_validation_panels(
                     "display_metric": display,
                     "raw_value": raw_value,
                     "display_value": display_value,
-                    "display_threshold": threshold,
-                    "passed": display_value >= threshold,
                 }
             )
     fold_metrics = pd.DataFrame(fold_rows)
@@ -834,16 +811,6 @@ def _build_validation_panels(
             label=f"Fold {fold_index + 1}",
             zorder=3,
         )
-    thresholds = [item[2] for item in metric_specs]
-    ax.scatter(
-        thresholds,
-        np.arange(len(metric_order)),
-        marker="|",
-        s=220,
-        color="black",
-        label="Internal threshold",
-        zorder=4,
-    )
     ax.set_yticks(np.arange(len(metric_order)), metric_order)
     ax.invert_yaxis()
     ax.set_xlim(0, 1.02)
@@ -1310,7 +1277,7 @@ def build_publication_figures(config: CosraConfig, *, force: bool = False) -> di
     manifest_path = figure_root / "figure_manifest.json"
     if manifest_path.exists() and not force:
         existing = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if all(Path(item["path"]).exists() for item in existing.get("figures", [])):
+        if all(recorded_path(item["path"]).exists() for item in existing.get("figures", [])):
             return existing | {"reused": True}
 
     atlas_path = publication_atlas_path(config)
@@ -1335,8 +1302,8 @@ def build_publication_figures(config: CosraConfig, *, force: bool = False) -> di
 
     figures: list[dict[str, Any]] = []
     for item in outputs:
-        path = Path(item["path"])
-        source = Path(item["source"])
+        path = recorded_path(item["path"])
+        source = recorded_path(item["source"])
         with Image.open(path) as image:
             pixel_dimensions = [int(image.width), int(image.height)]
             dpi = image.info.get("dpi", (config.output.figure_dpi, config.output.figure_dpi))

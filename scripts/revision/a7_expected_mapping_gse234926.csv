@@ -1,0 +1,21 @@
+author_cell_type,author_meaning,expected_l2,expected_fine,score_fine,note
+OSC_1,outer sulcus cells,Nonsensory epithelial cell,Outer sulcus cell,True,
+OSC_2,outer sulcus cells,Nonsensory epithelial cell,Outer sulcus cell,True,
+Interdental,interdental cells of the spiral limbus,Nonsensory epithelial cell,Interdental cell,True,
+RM,Reissner membrane epithelium,Nonsensory epithelial cell,Reissner membrane epithelial cell,True,
+SpC/RC,spindle and root cells of the lateral wall,Nonsensory epithelial cell,,False,no spindle or root cell type in the CoSRA catalogue; scored at L2 only
+MC,stria vascularis marginal cells,Stria vascularis cell,Stria vascularis marginal cell,True,
+IC,stria vascularis intermediate cells,Stria vascularis cell,Stria vascularis intermediate cell,True,
+BC,stria vascularis basal cells,Stria vascularis cell,Stria vascularis basal cell,True,
+OHC,outer hair cells,Sensory hair cell,Outer hair cell,True,
+IHC,inner hair cells,Sensory hair cell,Inner hair cell,True,
+IPhC/IB,inner phalangeal and inner border cells,Supporting cell,Inner border or phalangeal cell,True,
+DC/PC_1,Deiters and pillar cells,Supporting cell,Deiters cell;Outer pillar cell,True,
+DC/PC_2,Deiters and pillar cells,Supporting cell,Deiters cell;Outer pillar cell,True,
+neuronal,neuronal nuclei,Spiral ganglion neuron,Type I spiral ganglion neuron;Type II spiral ganglion neuron,True,
+Glia,glial cells,Peripheral glial cell,Schwann cell;Satellite glial cell,True,
+FC,fibrocytes,Fibroblast lineage,Cochlear fibroblast,True,
+FC_1,fibrocytes,Fibroblast lineage,Cochlear fibroblast,True,
+FC_2,fibrocytes,Fibroblast lineage,Cochlear fibroblast,True,
+TBC,tympanic border cells,Fibroblast lineage,,False,mesenchymal cells under the basilar membrane; no tympanic border cell type in the CoSRA catalogue; scored at L2 only
+Vascular_Cd34p,Cd34-positive vascular cells,Endothelial lineage,Endothelial cell,True,

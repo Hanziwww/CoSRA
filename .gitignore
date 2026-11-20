@@ -17,13 +17,16 @@ data/download_list.*
 *.h5ad
 *.aria2
 
-# Local analysis, manuscript, release-staging, and rendered outputs.
-output/
-outputs/
-reports/
-manuscript/
-publication/
-WORKSPACE_GUIDE.md
+# Local manuscripts, evidence, assembled files and pipeline products.
+/outputs/
+/docs/manuscript/
+/docs/reports/
+/docs/release/
+/docs/claude/
+/CLAUDE.md
+/docs/README.md
+/.codex_tmp/
+*.egg-info/
 
 # Internal source-audit catalogs retained locally but not in the public code release.
 catalog/catalog_validation.json

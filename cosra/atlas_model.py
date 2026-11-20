@@ -19,7 +19,7 @@ from scipy import sparse
 
 from .atlas_prepare import atlas_cache, atlas_root, load_hvg_ids
 from .config import CosraConfig
-from .utils import ResourceMonitor, atomic_output, safe_remove_generated, sha256_file, utc_now, write_json_atomic
+from .utils import recorded_path, ResourceMonitor, atomic_output, safe_remove_generated, sha256_file, utc_now, write_json_atomic
 
 
 def _write_npy_atomic(path: Path, array: np.ndarray) -> None:
@@ -102,7 +102,7 @@ class AtlasCollectionContext(AbstractContextManager):
             self.config, self.manifest, self.obs
         )
         cache_paths = {
-            str(item["cohort_id"]): Path(item["path"])
+            str(item["cohort_id"]): recorded_path(item["path"])
             for item in cache_manifest["caches"]
         }
         estimated_csr_bytes = sum(
@@ -179,7 +179,7 @@ def iter_hvg_chunks(
     hvg_ids = load_hvg_ids(config)
     offset = 0
     for item in manifest["inputs"]:
-        source = ad.read_h5ad(Path(item["path"]), backed="r")
+        source = ad.read_h5ad(recorded_path(item["path"]), backed="r")
         try:
             positions = source.var_names.get_indexer(hvg_ids)
             if np.any(positions < 0):
@@ -214,7 +214,7 @@ def ensure_hvg_backed_cache(
         if (
             existing.get("input_manifest_hash") == manifest["input_manifest_hash"]
             and existing.get("hvg_sha256") == hvg_hash
-            and all(Path(item["path"]).exists() for item in existing.get("caches", []))
+            and all(recorded_path(item["path"]).exists() for item in existing.get("caches", []))
         ):
             if "estimated_in_memory_csr_bytes" not in existing:
                 existing["total_nnz"] = int(
@@ -250,7 +250,7 @@ def ensure_hvg_backed_cache(
                 finally:
                     backed.file.close()
         if not reusable:
-            source = ad.read_h5ad(Path(item["path"]), backed="r")
+            source = ad.read_h5ad(recorded_path(item["path"]), backed="r")
             try:
                 positions = source.var_names.get_indexer(hvg_ids)
                 if np.any(positions < 0):
@@ -864,7 +864,7 @@ def evaluate_model_chain(
     chain: dict[str, Any],
 ) -> dict[str, Any]:
     baseline = np.load(atlas_root(config) / "X_pca_unintegrated.npy", mmap_mode="r")
-    integrated = np.load(chain["scanvi_latent"], mmap_mode="r")
+    integrated = np.load(recorded_path(chain["scanvi_latent"]), mmap_mode="r")
     result = representation_metrics(
         config,
         obs,
@@ -873,7 +873,7 @@ def evaluate_model_chain(
         batch_key=str(chain["batch_key"]),
         seed=int(chain["seed"]),
     )
-    path = Path(chain["scanvi_latent"]).parent / f"integration_metrics_{chain['batch_key']}_seed{chain['seed']}.json"
+    path = recorded_path(chain["scanvi_latent"]).parent / f"integration_metrics_{chain['batch_key']}_seed{chain['seed']}.json"
     write_json_atomic(path, result)
     return result | {"path": str(path.resolve())}
 

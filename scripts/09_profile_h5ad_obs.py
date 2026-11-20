@@ -13,7 +13,7 @@ Outputs (under ``data/processed/obs_profile`` by default)
   obs_numeric_histograms.csv    20-bin per-file and 50-bin global histograms
   obs_global_column_summary.csv one row per obs column, pooled across files
   obs_profile_manifest.json     run configuration and integrity checks
-  reports/obs_profile.md        concise Chinese-language audit report
+  docs/reports/obs_profile.md        concise audit report
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_H5AD_DIR = ROOT / "data" / "h5ad"
 DEFAULT_METADATA = ROOT / "data" / "processed" / "inner_ear_samples_full.csv"
 DEFAULT_OUT_DIR = ROOT / "data" / "processed" / "obs_profile"
-DEFAULT_REPORT = ROOT / "reports" / "obs_profile.md"
+DEFAULT_REPORT = ROOT / "docs" / "reports" / "obs_profile.md"
 
 QUANTILES = (
     ("p01", 0.01),
@@ -319,29 +319,23 @@ def build_report(
     numeric = global_df[global_df["logical_type"] == "numeric"]["column"].tolist()
     size_mb = sum(output_sizes.values()) / 1_000_000
 
-    return f"""# 141 个 H5AD 文件的 obs 审计
+    return f"""# Source observation audit
 
-## 结论
+The audit opened {readable} of {len(file_df)} H5AD files and counted {total_cells:,} observations. The metadata inventory contains {metadata_count} samples. Observation counts agreed for {count_match}/{len(file_df)} files.
 
-- 实际扫描 `{len(file_df)}` 个 H5AD；可读 `{readable}` 个；合计 `{total_cells:,}` 个 obs/cells。
-- 元数据清单有 `{metadata_count}` 个样本；实际 obs 数与清单 `obs_count` 一致 `{count_match}/{len(file_df)}` 个。
-- 所有文件的 obs 字段模式一致：分类字段 `{', '.join(categorical)}`；数值字段 `{', '.join(numeric)}`。
-- `cell_type` 有非空来源注释的文件为 `{annotated}/{len(file_df)}`；空字符串类别按缺失处理，而不是有效细胞类型。
-- 本次表格输出合计约 `{size_mb:.2f} MB`。读取过程从未访问 `X` 或 layers；逐文件统计一次只持有一个 obs 向量，全局精确分位数一次只汇总一个数值字段。
+Categorical fields include {', '.join(categorical)}. Numeric fields include {', '.join(numeric)}. Source cell-type labels were present in {annotated}/{len(file_df)} files. Empty categories count as missing.
 
-## 输出说明
+| File | Contents |
+| --- | --- |
+| `obs_file_summary.csv` | Integrity, shape, field schema, label coverage and agreement with the inventory |
+| `obs_column_summary.csv` | Missingness, distinct values and summaries per field and file |
+| `obs_categorical_counts.csv` | Exact counts for each category, including `<missing>` |
+| `obs_numeric_summary.csv` | Exact within-file quantiles for the six numeric fields |
+| `obs_numeric_histograms.csv` | Histograms with 20 bins per file and 50 bins overall |
+| `obs_global_column_summary.csv` | Field statistics across the collection |
+| `obs_profile_manifest.json` | Run settings, coverage and output sizes |
 
-- `obs_file_summary.csv`：文件完整性、shape、字段模式、细胞类型注释覆盖和清单一致性。
-- `obs_column_summary.csv`：逐文件逐字段缺失、唯一值、数值统计或分类摘要。
-- `obs_categorical_counts.csv`：分类字段逐值精确计数（含 `<missing>`）。
-- `obs_numeric_summary.csv`：六个数值字段的逐文件精确分位数。
-- `obs_numeric_histograms.csv`：逐文件 20 bin、全局 50 bin 直方计数。
-- `obs_global_column_summary.csv`：跨 141 文件汇总后的字段级统计。
-- `obs_profile_manifest.json`：运行参数、覆盖率和输出体量。
-
-## 证据边界
-
-`cell_type` / `cell_ontology_term_id` 是 scBaseCount 文件中的来源注释；本审计只统计其存在性与分布，不把它当作内耳生物学注释的独立验证。数值分布描述 H5AD 中现存的 QC/count 字段，不重新计算表达矩阵，也不据此删除细胞。
+The tables occupy {size_mb:.2f} MB. The audit reads observations one vector at a time and pools one numeric field at a time for exact quantiles. The cell-type fields describe labels supplied by scBaseCount. QC fields describe values stored in each H5AD. The audit reads only observation metadata and retains all cells.
 """
 
 

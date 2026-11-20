@@ -14,7 +14,7 @@ from PIL import Image
 from .catalog import Catalog
 from .config import CosraConfig
 from .repair_commit import FORMAL_ANNOTATION_COLUMNS
-from .utils import directory_size_bytes, sha256_file, utc_now, write_json_atomic
+from .utils import recorded_path, directory_size_bytes, sha256_file, utc_now, write_json_atomic
 
 
 OBSOLETE_OBS_COLUMNS = {
@@ -197,7 +197,7 @@ def audit_final_release(config: CosraConfig, catalog: Catalog) -> dict[str, Any]
     source_missing: list[str] = []
     source_hash_mismatches: list[str] = []
     for source in source_audit.itertuples(index=False):
-        path = Path(str(source.path))
+        path = recorded_path(str(source.path))
         if not path.exists():
             source_missing.append(str(path))
         elif str(source.sha256) and sha256_file(path) != str(source.sha256):

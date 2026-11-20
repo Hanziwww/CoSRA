@@ -3,28 +3,26 @@
 CoSRA is a reproducible workflow and data contract for the integrated mouse
 cochlear single-cell atlas described in:
 
-> *An integrated single-cell transcriptomic atlas of the mouse cochlea across
-> studies and life stages*
+> *An integrated single-cell and single-nucleus transcriptomic atlas of the
+> mouse cochlea across life stages*
 
-The v1.1 release contains 321,152 QC-passing cells or nuclei from 46 SRA
-experiments in 15 cohorts, represented in a common space of 32,285 Ensembl
-genes. The public code repository contains source code, configuration, tests,
-the closed cell-type vocabulary, and a low-memory usage example. Atlas H5AD
-files, source matrices, trained models, caches, and internal QA plots are not
-stored in Git.
+Version 1.2.0 combines 321,152 cochlear cells and nuclei from 46 SRA experiments in
+15 studies. The count atlas retains the same 32,285 Ensembl genes and sparse
+integer counts as v1.1.0. The new viewer-ready H5AD carries log-normalized
+expression, the published UMAP coordinates and the final labels.
 
-## Data record
+| Resource | Location |
+| --- | --- |
+| Dataset v1.2.0 | [Zenodo data record](https://doi.org/10.5281/zenodo.24386191) |
+| Software v1.2.0 | [Zenodo software archive](https://doi.org/10.5281/zenodo.24386193) and [tagged source](https://github.com/Hanziwww/CoSRA/releases/tag/v1.2.0) |
+| Previous dataset v1.1.0 | [Zenodo data record](https://doi.org/10.5281/zenodo.22109269) |
 
-The accompanying data record provides:
-
-- `cosra_mouse_cochlea_atlas_v1.1.0.h5ad`, with sparse int32 raw counts;
-- metadata for 47 selected SRA experiments and 46 atlas samples;
-- 15 cohort records and a 68-subcluster expert annotation audit;
-- compact marker rankings and figure source data;
-- a final scANVI mapping model and checksum manifests.
-
-The data DOI will be added after deposition. The source SRA accessions and
-primary-study citations remain part of the data record.
+The data record includes both H5ADs, the per-cell table, sample selection and
+quality-control tables, the annotation review, marker statistics, validation
+tables, figure source data and a scANVI mapping model. Its file inventory
+lists sizes, SHA-256 checksums, formats and licences. The source repository
+holds the pipeline, configuration, environment lock, tests, examples, revision
+analysis scripts and figure-generation code.
 
 ## Count provenance
 
@@ -36,14 +34,23 @@ specification uses SRA Toolkit 3.4.1 and STAR 2.7.11b.
 
 ## Installation
 
-Python 3.12 is required. The fully pinned environment is recorded in
-`requirements-cosra.lock`.
+The analysis environment uses Python 3.12. Keep the environment outside the
+checkout so its packages and caches can be maintained independently. Run these
+commands from the repository root to set up a new Windows installation.
 
 ```powershell
-uv venv .venv-cosra --python 3.12
-uv pip install --python .venv-cosra\Scripts\python.exe -r requirements-cosra.lock
-.venv-cosra\Scripts\python.exe -m cosra.cli env smoke
+$cosraEnv = Join-Path $env:LOCALAPPDATA 'CoSRA/venvs/v1.2.0'
+$python = Join-Path $cosraEnv 'Scripts/python.exe'
+uv venv $cosraEnv --python 3.12
+uv pip install --python $python --no-deps -r config/environment/requirements-torch-cu128.txt
+uv pip install --python $python -r config/environment/requirements-cosra.lock -r requirements.txt
+& $python -m cosra.cli --help
 ```
+
+For an existing installation, set the same two PowerShell variables and use
+`& $python` for the commands below. The environment lock and its compilation
+input are in `config/environment/`. Metadata retrieval dependencies are in
+`requirements.txt`.
 
 The workflow limits heavy jobs to one at a time, at most eight CPU threads,
 20 GB RAM, and 20 GB GPU memory. Source H5AD files are opened read-only;
@@ -53,29 +60,37 @@ replacement.
 ## Main interfaces
 
 ```powershell
+# Restore the original source matrices from the acquisition manifest
+& $python scripts/07_download_h5ad.py --aria2 -w 8
+
 # Source and input audits
-.venv-cosra\Scripts\python.exe -m cosra.cli audit sources
-.venv-cosra\Scripts\python.exe -m cosra.cli audit inputs --scope all
+& $python -m cosra.cli audit sources
+& $python -m cosra.cli audit inputs --scope all
 
 # Cohort processing and review
-.venv-cosra\Scripts\python.exe -m cosra.cli queue build
-.venv-cosra\Scripts\python.exe -m cosra.cli queue run --cohort <cohort_id>
-.venv-cosra\Scripts\python.exe -m cosra.cli review export --cohort <cohort_id> --stage annotation
+& $python -m cosra.cli queue build
+& $python -m cosra.cli queue run --cohort <cohort_id>
+& $python -m cosra.cli review export --cohort <cohort_id> --stage annotation
 
 # Integrated atlas
-.venv-cosra\Scripts\python.exe -m cosra.cli atlas prepare
-.venv-cosra\Scripts\python.exe -m cosra.cli atlas run
-.venv-cosra\Scripts\python.exe -m cosra.cli atlas validate
+& $python -m cosra.cli atlas prepare
+& $python -m cosra.cli atlas run
+& $python -m cosra.cli atlas validate
 
-# Scientific Data release
-.venv-cosra\Scripts\python.exe -m cosra.cli publication build --reviewer-name "Chunjie Tian"
-.venv-cosra\Scripts\python.exe -m cosra.cli publication validate
+# Original v1.1.0 atlas and publication workflow
+& $python -m cosra.cli publication build --reviewer-name "Chunjie Tian"
+& $python -m cosra.cli publication validate
 ```
 
-Annotation is hierarchical. GPT-generated cluster proposals are restricted to
-the active entries in `catalog/cell_types.csv`; the final fine labels are
-expert reviewed and retain a separate decision record. Source labels, model
-predictions, coarse labels, and final labels remain distinct.
+The v1.2.0 validation analyses and release assembly are in `scripts/revision/`.
+Run `python -m cosra.figures --help` for figure-generation options. The build
+scripts use project-relative paths to the study inputs and atlas products.
+
+Codex proposed candidate subtype labels from the controlled vocabulary. The
+authors reviewed those proposals against markers, sample composition and
+biological context. The annotation table records the human decisions. The final
+hierarchy has 7 lineages, 15 classes and 32 cell types, with 9 class-level
+fallbacks represented among the 41 display labels.
 
 ## Low-memory access
 
@@ -95,7 +110,7 @@ subset cells with `atlas_abundance_eligible == True`.
 ## Tests
 
 ```powershell
-.venv-cosra\Scripts\python.exe -m pytest -q
+& $python -m pytest -q
 ```
 
 ## License
@@ -106,5 +121,5 @@ under CC BY 4.0. Upstream SRA data retain their original provenance and terms.
 
 ## Citation
 
-Use `CITATION.cff` for software citation. Cite the final Data Descriptor and
-dataset DOI when they become available.
+Use `CITATION.cff` for the [software archive](https://doi.org/10.5281/zenodo.24386193).
+Cite the [versioned data record](https://doi.org/10.5281/zenodo.24386191) when using the atlas.

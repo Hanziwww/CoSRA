@@ -22,6 +22,7 @@ from .plot_defaults import (
     umap_adata,
 )
 from .utils import (
+    recorded_path,
     atomic_output,
     safe_remove_generated,
     sha256_file,
@@ -141,7 +142,7 @@ def build_atlas_figures(
             == FINAL_OBS_CONTRACT_VERSION
             and existing.get("plot_style_version") == PLOT_STYLE_VERSION
             and all(
-                Path(item["path"]).exists()
+                recorded_path(item["path"]).exists()
                 for item in existing.get("figures", [])
             )
         ):
@@ -372,7 +373,7 @@ def build_atlas_figures(
     figures.append({"name": composition_path.name, "path": str(composition_path.resolve()), "source": "atlas_abundance_eligible"})
 
     for item in figures:
-        path = Path(item["path"])
+        path = recorded_path(item["path"])
         from PIL import Image
 
         with Image.open(path) as image_file:

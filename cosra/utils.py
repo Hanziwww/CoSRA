@@ -13,8 +13,22 @@ import tempfile
 import threading
 import warnings
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any, Iterator
+
+
+def recorded_path(value: str | Path) -> Path:
+    """Locate a file named in a retained manifest from an earlier checkout."""
+    path = Path(value)
+    recorded = PureWindowsPath(value)
+    if recorded.is_absolute():
+        parts = recorded.parts
+        for index, part in enumerate(parts[:-1]):
+            if part.casefold() == "inner-ear-scbasecount" and parts[index + 1] in {"data", "outputs"}:
+                local = Path(__file__).resolve().parents[1].joinpath(*parts[index + 1:])
+                if local.exists() or not path.exists():
+                    return local
+    return path
 
 
 def utc_now() -> str:

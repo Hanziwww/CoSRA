@@ -25,7 +25,7 @@ DATA_RAW = PROJECT_ROOT / "data" / "raw"
 DATA_INTERIM = PROJECT_ROOT / "data" / "interim"
 DATA_PROCESSED = PROJECT_ROOT / "data" / "processed"
 CONFIG_DIR = PROJECT_ROOT / "config"
-REPORTS_DIR = PROJECT_ROOT / "reports"
+REPORTS_DIR = PROJECT_ROOT / "docs" / "reports"
 
 BUCKET = "arc-institute-virtual-cell-atlas"
 RELEASE = "2026-01-12"
@@ -55,6 +55,20 @@ RUNINFO_COLUMNS = [
     "Disease", "Tumor", "Affection_Status", "Analyte_Type", "Histological_Type", "Body_Site", "CenterName",
     "Submission", "dbgap_study_accession", "Consent", "RunHash", "ReadHash",
 ]
+
+
+def workbook_theme() -> bytes:
+    """Use portable font family names for Excel's script-specific defaults."""
+    from xml.etree import ElementTree as ET
+    from openpyxl.writer.theme import theme_xml
+
+    theme = ET.fromstring(theme_xml)
+    tag = "{http://schemas.openxmlformats.org/drawingml/2006/main}font"
+    for group in theme.iter():
+        for font in group.findall(tag):
+            if not font.get("typeface", "").isascii():
+                group.remove(font)
+    return ET.tostring(theme, encoding="utf-8", xml_declaration=True)
 
 
 def ensure_dirs() -> None:

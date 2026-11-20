@@ -1,24 +1,16 @@
-# Script map
+# Scripts
 
-日常使用优先调用 `.venv-cosra\Scripts\cosra.exe` 或 `python -m cosra.cli`。本目录保留的是可复现的一次性入口，按职责分为三组。
+Use `python -m cosra.cli --help` for the current pipeline. Run numbered scripts from the repository root to rebuild the source inventory.
 
-## 来源和元数据重建
+| Task | Entry point |
+| --- | --- |
+| Rebuild source metadata and the search | `01_fetch_scbasecount_metadata.py`, `02_build_term_set.py`, `03_filter_inner_ear.py`, `04_sra_crosscheck.py`, `05_enrich_study.py`, `06_build_report.py`, in order |
+| Restore the original matrices | `07_download_h5ad.py --aria2 -w 8`; defaults to the 141 primary matrices in `data/h5ad/`. The built-in downloader accepts `-w 8` without aria2. |
+| Rebuild the sample master | `08_enrich_sample_attributes.py`, `09_profile_h5ad_obs.py`, `10_build_sample_master.py`, in order |
+| Review atlas annotations | `annotate_atlas_clusters_once.py` for coarse labels. Use `build_atlas_fine_subclusters.py`, `rank_atlas_fine_subcluster_markers.py` and `apply_atlas_fine_annotation.py` for the fine-label workflow. `rank_atlas_sibling_markers.py` supplies sibling-cluster evidence. |
+| Prepare review decisions | `build_integration_draft.py`, `build_clustering_draft.py`, `build_annotation_draft.py` |
+| Verify results | `validate_cohort_output.py` and `validate_release.py` |
+| Rebuild figures | `refresh_qc_figures.py` for QC panels. `compose_publication_figures.py` assembles the four manuscript figures from saved PNGs. |
+| Inspect supporting local work | `audit_human_developmental_ear.py` for the fetal-tissue source audit. `build_catalog_workbook.mjs` uses the JavaScript `@oai/artifact-tool` package to export the catalog into `outputs/workbooks/`. |
 
-- `01_fetch_scbasecount_metadata.py` 至 `10_build_sample_master.py`：从 scBaseCount 元数据到 141 行样本主表和 obs 审计。
-- `common.py`、`matching.py`：上述脚本共享函数。
-- 这些脚本不是读取正式 atlas 的前置步骤；只有重新审计来源时才运行。
-
-## Atlas 注释与审阅
-
-- `annotate_atlas_clusters_once.py`：atlas 粗簇一次性注释。
-- `build_atlas_fine_subclusters.py`、`rank_atlas_fine_subcluster_markers.py`、`apply_atlas_fine_annotation.py`：细类型分层注释链。
-- `rank_atlas_sibling_markers.py`：粗簇 sibling marker 补充证据。
-- `build_integration_draft.py`、`build_clustering_draft.py`、`build_annotation_draft.py`：审阅 decision 草稿生成器。
-
-## 验证与图形维护
-
-- `validate_cohort_output.py`、`validate_release.py`：队列和发布验证。
-- `refresh_qc_figures.py`：仅重建 QC 图。
-- `compose_publication_figures.py`：只读取已保存的 PNG panel，以 600 dpi 拼成四张投稿大图；近方形图使用紧凑网格，超宽 UMAP/marker 图使用自适应整行或加宽布局，不打开 H5AD。
-
-已删除不再被任何流程引用的 `_probe*.py` 探索脚本；相应结论已经固化在正式审计结果中。
+`common.py` and `matching.py` contain shared metadata and matching functions. The optional metadata dependencies are listed in `requirements.txt`. Report generators write to `docs/reports/`.

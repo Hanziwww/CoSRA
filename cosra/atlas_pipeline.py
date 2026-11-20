@@ -29,6 +29,7 @@ from .atlas_state import AtlasStateDB
 from .catalog import Catalog
 from .config import CosraConfig
 from .utils import (
+    recorded_path,
     assert_resource_budget,
     safe_remove_generated,
     sha256_file,
@@ -254,7 +255,7 @@ class AtlasRunner:
                 manifest,
                 obs,
                 batch_key=selected_batch_key,
-                scvi_model_dir=Path(selected["scvi_model"]),
+                scvi_model_dir=recorded_path(selected["scvi_model"]),
                 force=force,
             )
             if not cv["passed"]:
@@ -613,7 +614,7 @@ class AtlasRunner:
         if job.stage != "annotation_review":
             raise RuntimeError(f"unsupported atlas review stage: {job.stage}")
         result = apply_atlas_review(self.config, self.catalog, decision_path)
-        decision = json.loads(Path(result["applied_decision"]).read_text(encoding="utf-8"))
+        decision = json.loads(recorded_path(result["applied_decision"]).read_text(encoding="utf-8"))
         self.state.record_decision(
             job,
             decision_hash=result["decision_hash"],

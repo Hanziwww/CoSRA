@@ -147,3 +147,34 @@ def test_v1_cleanup_requires_repository_verification(config) -> None:
 
     with pytest.raises(RuntimeError, match="has not been completed"):
         cleanup_v1_atlas_after_doi(config, confirm_doi="10.5281/zenodo.123")
+
+
+def test_latex_manuscript_parsing_reads_title_abstract_and_headings() -> None:
+    import pytest
+
+    from cosra.publication_release import parse_latex_manuscript
+
+    source = "\n".join(
+        [
+            r"\documentclass{article} % \section{Results}",
+            r"\title{An atlas of \emph{Mus musculus} cochlea}",
+            r"\begin{document}",
+            r"\begin{abstract}",
+            "",
+            r"Counts use \texttt{GeneFull\_Ex50pAS}; 95.14\% of 321,152 cells have a label.",
+            "",
+            r"\end{abstract}",
+            r"\section{Background \& Summary}\label{background--summary}",
+            r"\subsection{Input data}",
+            r"\section{Methods}",
+            r"\end{document}",
+        ]
+    )
+    parsed = parse_latex_manuscript(source)
+
+    assert parsed["title"] == "An atlas of Mus musculus cochlea"
+    assert parsed["abstract"] == "Counts use GeneFull_Ex50pAS; 95.14% of 321,152 cells have a label."
+    assert parsed["headings"] == {"Background & Summary", "Methods"}
+    assert "321,152" in parsed["text"]
+    with pytest.raises(ValueError, match="Abstract"):
+        parse_latex_manuscript(r"\title{Atlas}")

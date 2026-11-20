@@ -24,7 +24,7 @@ from .plot_defaults import (
     configure_scanpy_plotting,
     umap_adata,
 )
-from .utils import atomic_output, sha256_file, utc_now, write_json_atomic
+from .utils import recorded_path, atomic_output, sha256_file, utc_now, write_json_atomic
 
 
 FINE_ANNOTATION_SCHEMA_VERSION = 1
@@ -512,7 +512,7 @@ def materialize_fine_annotation(
     )
 
     export_manifest = json.loads(export_manifest_path.read_text(encoding="utf-8"))
-    h5ad_path = Path(export_manifest["path"])
+    h5ad_path = recorded_path(export_manifest["path"])
     if not h5ad_path.exists() or h5ad_path.stat().st_size != int(export_manifest["size_bytes"]):
         raise ValueError("validated atlas H5AD is missing or its size changed")
     partials = sorted(str(path.resolve()) for path in root.rglob("*.partial"))

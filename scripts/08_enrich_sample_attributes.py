@@ -21,7 +21,7 @@ imputed: an attribute the submitter never supplied stays empty.
 Outputs
   data/processed/inner_ear_samples_full.csv    141 rows, original 43 columns + new
   data/processed/inner_ear_samples_full.xlsx   5 sheets incl. column dictionary
-  reports/sample_attributes.md                 Chinese-language coverage report
+  docs/reports/sample_attributes.md                 coverage report
   data/raw/ncbi/sra_xml/<SRX>.xml              cached E-utilities responses
   data/raw/ncbi/biosample_xml/<SAMN>.xml
   data/raw/ncbi/pubmed/<PMID>.xml
@@ -44,6 +44,7 @@ from typing import Any, Iterable
 import pandas as pd
 
 from common import (
+    workbook_theme,
     DATA_INTERIM,
     DATA_PROCESSED,
     DATA_RAW,
@@ -1024,6 +1025,7 @@ def autosize(writer: pd.ExcelWriter, sheet: str, frame: pd.DataFrame) -> None:
 
 def write_excel(path: Path, sheets: dict[str, pd.DataFrame]) -> None:
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        writer.book.loaded_theme = workbook_theme()
         for name, frame in sheets.items():
             safe = frame.copy()
             for col in safe.columns:
@@ -1428,7 +1430,14 @@ def main() -> None:
 
 def build_report(full: pd.DataFrame, base_columns: list[str], dictionary: pd.DataFrame,
                  long: pd.DataFrame, studies: pd.DataFrame, runs_long: pd.DataFrame) -> str:
-    return "placeholder"
+    return (
+        "# Sample attributes\\n\\n"
+        f"The enriched table contains {len(full):,} experiments and {len(full.columns):,} fields. "
+        f"The starting sample sheet supplied {len(base_columns):,} fields. "
+        f"The workbook includes {len(dictionary):,} dictionary entries, "
+        f"{len(long):,} BioSample attribute rows and {len(studies):,} study records. "
+        f"The run table contains {len(runs_long):,} entries.\\n"
+    )
 
 
 if __name__ == "__main__":

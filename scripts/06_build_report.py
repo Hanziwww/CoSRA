@@ -7,7 +7,7 @@ Outputs
   data/processed/inner_ear_samples.csv     the confirmed sample sheet
   data/processed/inner_ear_samples.xlsx    samples + rollups + term set + provenance
   data/processed/download_manifest.csv     one row per h5ad object to fetch
-  reports/summary.md                       the written round-up
+  docs/reports/summary.md                       the written round-up
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import pandas as pd
 import yaml
 
 from common import (
+    workbook_theme,
     BUCKET,
     CONFIG_DIR,
     DATA_INTERIM,
@@ -48,17 +49,17 @@ SAMPLE_COLUMNS = [
     "context_veto", "source",
 ]
 
-REGION_LABELS_ZH = {
-    "cochlea": "耳蜗（整体/管/基底膜等）",
-    "organ_of_Corti": "Corti 器 / 螺旋器",
-    "spiral_ganglion": "螺旋神经节",
-    "stria_vascularis": "血管纹 / 侧壁",
-    "vestibular": "前庭（椭圆囊/球囊/半规管/壶腹嵴）",
-    "inner_ear_unspecified": "内耳（未细分，含内耳类器官）",
-    "otic_development": "耳发育（otic placode/vesicle）",
-    "inner_ear_cell_line": "内耳细胞系",
-    "hearing_disease": "听力疾病线索",
-    "ambiguous": "歧义待审",
+REGION_LABELS = {
+    "cochlea": "Cochlea (whole cochlea, duct or basilar membrane)",
+    "organ_of_Corti": "Organ of Corti",
+    "spiral_ganglion": "Spiral ganglion",
+    "stria_vascularis": "Stria vascularis / lateral wall",
+    "vestibular": "Vestibular organs (utricle, saccule, semicircular canals or cristae)",
+    "inner_ear_unspecified": "Inner ear, region unspecified (includes organoids)",
+    "otic_development": "Developing ear (otic placode or vesicle)",
+    "inner_ear_cell_line": "Inner-ear cell line",
+    "hearing_disease": "Hearing disorder",
+    "ambiguous": "Ambiguous, pending review"
 }
 
 
@@ -163,7 +164,7 @@ def build_rollups(samples: pd.DataFrame) -> dict[str, pd.DataFrame]:
         .reset_index()
         .sort_values("n_samples", ascending=False)
     )
-    by_region["region_zh"] = by_region["mapped_region"].map(REGION_LABELS_ZH).fillna(by_region["mapped_region"])
+    by_region["region_label"] = by_region["mapped_region"].map(REGION_LABELS).fillna(by_region["mapped_region"])
 
     by_study = (
         with_cells.groupby(["study_accession", "gse_accession", "study_title"], dropna=False)
@@ -252,6 +253,7 @@ def autosize(writer: pd.ExcelWriter, sheet: str, frame: pd.DataFrame) -> None:
 
 def write_excel(path: Path, sheets: dict[str, pd.DataFrame]) -> None:
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
+        writer.book.loaded_theme = workbook_theme()
         for name, frame in sheets.items():
             safe = frame.copy()
             for col in safe.columns:
@@ -285,201 +287,94 @@ def build_markdown(samples: pd.DataFrame, rollups: dict[str, pd.DataFrame], obje
 
     lines: list[str] = []
     add = lines.append
+    add("# Inner-ear single-cell sample inventory")
+    add("")
+    add(f"The review admitted **{len(samples)} experiments** from **{len(by_study)} studies**, "
+        f"representing **{fmt_int(total_cells)} cells or nuclei**. Tissue descriptions supported "
+        f"{len(tier_a)} automatic inclusions. Manual review admitted {len(tier_b)} more experiments "
+        f"and excluded {n_rejected}. Decisions are in `config/review_decisions.csv`.")
+    add("")
+    add(f"The scBaseCount release is `{RELEASE}` in `gs://{BUCKET}`. "
+        f"The metadata snapshot was retrieved {manifest['objects'][0]['fetched_at'] if manifest.get('objects') else 'on the date in data/raw/gcs_manifest.json'}. "
+        "The search covered human and mouse cochlea, organ of Corti, spiral ganglion, stria vascularis "
+        "and vestibular organs. Central auditory pathways were excluded.")
+    add("")
+    add("## Screening")
+    add("")
+    add("| Stage | Experiments | Evidence |")
+    add("| --- | ---: | --- |")
+    add(f"| scBaseCount | {fmt_int(stats.get('universe_total', len(universe)))} | 10x libraries across 27 species |")
+    add(f"| Human and mouse | {fmt_int(stats.get('universe_human_mouse', 0))} | In scope |")
+    add(f"| Lexicon matches | {fmt_int(stats.get('lexicon_matched', 0))} | "
+        f"{fmt_int(stats.get('span_vetoed_hits', 0))} text matches and "
+        f"{fmt_int(stats.get('context_vetoed_samples', 0))} samples rejected by context rules |")
+    add(f"| Excluded on review | {n_rejected} | Weak evidence |")
+    add(f"| Recovered by SRA cross-check | {len(recovered)} | Confirmed inner-ear material |")
+    add(f"| Included | {len(samples)} | {len(tier_a)} tier A and {len(tier_b)} reviewed |")
 
-    add("# 内耳（耳蜗为核心）单细胞数据最终清单报告")
-    add("")
-    add("> 状态：**评审已定稿，可以开始下载**。清单只含通过确认的样本，人工评审中被剔除的样本不再出现在任何表格里，"
-        "其判定记录保留在 `config/review_decisions.csv`。")
-    add("")
-    add(f"- 数据源：scBaseCount `{RELEASE}` 版，桶 `gs://{BUCKET}`（匿名 HTTPS 访问，无需 GCP 账单项目）")
-    add(f"- 元信息快照时间：{manifest['objects'][0]['fetched_at'] if manifest.get('objects') else '见 data/raw/gcs_manifest.json'}")
-    add("- 范围：`Homo sapiens` + `Mus musculus`，内耳整体（耳蜗 + Corti 器 + 螺旋神经节 + 血管纹 + 前庭），"
-        "不含中枢听觉通路；**只统计 scBaseCount 库内样本**")
-    add("")
+    def table(title, columns, rows):
+        lines.extend(["", f"## {title}", "", "| " + " | ".join(columns) + " |",
+                      "| " + " | ".join(["---"] * len(columns)) + " |"])
+        for values in rows:
+            add("| " + " | ".join(str(v).replace("|", r"\|") for v in values) + " |")
 
-    add("## 一句话结论")
-    add("")
-    add(f"最终纳入 **{len(samples)} 个样本 / {fmt_int(total_cells)} 个细胞**，来自 {len(by_study)} 项研究。"
-        f"其中 {len(tier_a)} 个由 `tissue` 字段的解剖学证据自动确认，{len(tier_b)} 个是弱证据经人工确认后纳入；"
-        f"人工评审剔除了 {n_rejected} 个。")
-    add(f"下载全部 {len(samples)} 个样本的 `{PRIMARY_FEATURE_TYPE}` 矩阵需 **{primary_gb:.1f} GB**"
-        f"（{len(primary)} 个文件），逐文件清单见 `data/processed/download_manifest.csv`。")
-    add("")
+    table("Anatomical region", ["Region", "Species", "Experiments", "Cells or nuclei"],
+          ((r.region_label, r.organism, r.n_samples, fmt_int(r.cells)) for r in rollups["by_region"].itertuples()))
+    lines.extend(["", "Most records in `inner_ear_unspecified` describe inner-ear organoids without a cochlear or vestibular designation."])
+    table("Material", ["Material", "Species", "Experiments", "Cells or nuclei"],
+          ((r.sample_kind, r.organism, r.n_samples, fmt_int(r.cells)) for r in rollups["by_kind"].itertuples()))
+    lines.extend(["", "Primary tissue, organoids and explant cultures are unevenly represented. Account for material when integrating studies."])
+    table("Library technology", ["Species", "10x chemistry", "Preparation", "Experiments", "Cells or nuclei"],
+          ((r.organism, r.tech_10x, r.cell_prep, r.n_samples, fmt_int(r.cells)) for r in rollups["by_tech"].itertuples()))
+    table("Studies by sample count", ["SRA", "GEO", "Species", "Experiments", "Cells or nuclei", "Regions", "Title"],
+          ((r.study_accession, r.gse_accession if isinstance(r.gse_accession, str) else "-",
+            r.organism, r.n_samples, fmt_int(r.cells), r.regions, str(r.study_title)[:65])
+           for r in by_study.head(20).itertuples()))
+    lines.extend(["", f"The `by_study` worksheet covers all {len(by_study)} studies."])
 
-    add("## 1. 筛选漏斗")
-    add("")
-    add("| 阶段 | 样本数 | 说明 |")
-    add("| --- | --- | --- |")
-    add(f"| scBaseCount 全库 | {fmt_int(stats.get('universe_total', len(universe)))} | 27 个物种，全部为 10x 文库 |")
-    add(f"| 人 + 小鼠 | {fmt_int(stats.get('universe_human_mouse', 0))} | 本轮范围 |")
-    add(f"| 词表命中 | {fmt_int(stats.get('lexicon_matched', 0))} | 已扣除 "
-        f"{fmt_int(stats.get('span_vetoed_hits', 0))} 处形近词命中和 "
-        f"{fmt_int(stats.get('context_vetoed_samples', 0))} 个上下文否决样本 |")
-    add(f"| 人工评审剔除 | -{fmt_int(n_rejected)} | 全部为弱证据样本，判定见 `config/review_decisions.csv` |")
-    add(f"| SRA 回捞并确认 | +{len(recovered)} | 库内被漏标、经确认为内耳的样本 |")
-    add(f"| **最终纳入** | **{fmt_int(len(samples))}** | Tier A {len(tier_a)} + 人工确认 {len(tier_b)} |")
-    add("")
+    for column, limit in (("disease", 14), ("perturbation", 12)):
+        values = informative_values(samples[column])
+        table(column.title(), ["Reported value", "Experiments"],
+              ((str(value)[:110], count) for value, count in values.value_counts().head(limit).items()))
+        lines.extend(["", f"{len(values)} experiments have a substantive {column} entry."])
 
-    add("## 2. 按解剖部位")
-    add("")
-    add("| 解剖部位 | 物种 | 样本数 | 细胞数 |")
-    add("| --- | --- | --- | --- |")
-    for _, row in rollups["by_region"].iterrows():
-        add(f"| {row['region_zh']} | {row['organism']} | {int(row['n_samples'])} | {fmt_int(row['cells'])} |")
-    add("")
-    add("说明：`inner_ear_unspecified` 这一类里绝大多数是内耳类器官——原文只写 “inner ear organoid”，"
-        "没有进一步区分耳蜗还是前庭谱系。")
-    add("")
+    table("Download sizes", ["Feature type", "Files", "GB"],
+          ((kind, len(group), f"{group['size_bytes'].sum() / 1e9:.2f}") for kind in FEATURE_TYPES
+           for group in [objects[objects['feature_type'] == kind]]))
+    add(f"| All feature types | {len(objects)} | {all_gb:.2f} |")
+    lines.extend(["", f"The default `{PRIMARY_FEATURE_TYPE}` selection contains {len(primary)} matrices "
+                  f"({primary_gb:.2f} GB). The {len(download)} rows in `data/processed/download_manifest.csv` "
+                  "record GCS and HTTPS locations, sizes, MD5 checksums, relative paths, regions and material.",
+                  "", "```bash", "python scripts/07_download_h5ad.py --list-options",
+                  "python scripts/07_download_h5ad.py --aria2 -w 8",
+                  "python scripts/07_download_h5ad.py -w 8",
+                  "python scripts/07_download_h5ad.py --aria2 --region cochlea organ_of_Corti stria_vascularis --kind primary_tissue",
+                  "```", "", "Repeat the same command to resume. Region and material filters can restrict the transfer."])
 
-    add("## 3. 按材料类型")
+    table("Manually accepted samples", ["Accession", "Species", "Recorded tissue", "Reason"],
+          ((r.srx_accession, r.organism, r.tissue, str(r.review_note)[:110]) for r in tier_b.itertuples()))
     add("")
-    add("| 材料类型 | 物种 | 样本数 | 细胞数 |")
-    add("| --- | --- | --- | --- |")
-    for _, row in rollups["by_kind"].iterrows():
-        add(f"| {row['sample_kind']} | {row['organism']} | {int(row['n_samples'])} | {fmt_int(row['cells'])} |")
-    add("")
-    add("原始组织、类器官和离体培养的比例很不均衡，做跨样本整合时这一列应当作为批次/协变量处理。")
-    add("")
-
-    add("## 4. 按建库技术")
-    add("")
-    add("| 物种 | 10x 化学 | 单细胞/单核 | 样本数 | 细胞数 |")
-    add("| --- | --- | --- | --- | --- |")
-    for _, row in rollups["by_tech"].iterrows():
-        add(f"| {row['organism']} | {row['tech_10x']} | {row['cell_prep']} | {int(row['n_samples'])} | "
-            f"{fmt_int(row['cells'])} |")
-    add("")
-
-    add("## 5. 全部研究来源")
-    add("")
-    add(f"共 {len(by_study)} 项研究，按样本数排列（完整表见 xlsx 的 `by_study`）：")
-    add("")
-    add("| 研究 | GEO | 物种 | 样本 | 细胞数 | 部位 | 标题 |")
-    add("| --- | --- | --- | --- | --- | --- | --- |")
-    for _, row in by_study.head(20).iterrows():
-        title = str(row["study_title"] or "")[:65]
-        gse = row["gse_accession"] if isinstance(row["gse_accession"], str) else "-"
-        add(f"| {row['study_accession']} | {gse} | {row['organism']} | {int(row['n_samples'])} | "
-            f"{fmt_int(row['cells'])} | {row['regions']} | {title} |")
-    add("")
-
-    add("## 6. 疾病与扰动")
-    add("")
-    disease = informative_values(samples["disease"])
-    add(f"{len(samples)} 个样本里 {len(disease)} 个带实质性疾病标注（其余是 unsure / none / not specified 之类的占位值）：")
-    add("")
-    for value, n in disease.value_counts().head(14).items():
-        add(f"- {str(value)[:110]} — {n} 个样本")
-    add("")
-    pert = informative_values(samples["perturbation"])
-    add(f"带实质性扰动标注的 {len(pert)} 个，前 12 类：")
-    add("")
-    for value, n in pert.value_counts().head(12).items():
-        add(f"- {str(value)[:110]} — {n} 个样本")
-    add("")
-
-    add("## 7. 下载计划")
-    add("")
-    add("| 范围 | 文件数 | 体积 |")
-    add("| --- | --- | --- |")
-    for feature_type in FEATURE_TYPES:
-        group = objects[objects["feature_type"] == feature_type]
-        mark = "（推荐）" if feature_type == PRIMARY_FEATURE_TYPE else ""
-        add(f"| `{feature_type}`{mark} | {len(group)} | {group['size_bytes'].sum() / 1e9:.2f} GB |")
-    add(f"| 全部 5 种 | {len(objects)} | {all_gb:.2f} GB |")
-    add("")
-    add(f"`data/processed/download_manifest.csv` 每行一个 h5ad 对象，共 {len(download)} 行，"
-        "带 `gs_uri`、`https_url`、`size_bytes`、`md5`、`local_path`，以及 `mapped_region` / `sample_kind` 便于筛选。")
-    add("")
-    add("用 `scripts/07_download_h5ad.py` 下载（并行 + 断点续传 + MD5 校验，匿名 HTTPS，无需凭证）：")
-    add("")
-    add("```bash")
-    add("# 先看有哪些可选值和各自体量")
-    add("python scripts/07_download_h5ad.py --list-options")
-    add("")
-    add(f"# 推荐：aria2c 引擎下 {PRIMARY_FEATURE_TYPE} 全套（{len(primary)} 个文件，{primary_gb:.1f} GB）")
-    add("python scripts/07_download_h5ad.py --aria2 -w 8")
-    add("")
-    add("# 没有 aria2c 就用内置下载器")
-    add("python scripts/07_download_h5ad.py -w 8")
-    add("")
-    add("# 只要耳蜗听觉部分的原始组织")
-    add("python scripts/07_download_h5ad.py --aria2 --region cochlea organ_of_Corti stria_vascularis \\")
-    add("       --kind primary_tissue")
-    add("```")
-    add("")
-    add("中断后重跑同一条命令即可续传，已完整的文件会跳过。按 `mapped_region` / `sample_kind` 先过滤能省不少流量："
-        "只做听觉方向可排除 `vestibular`，只用原始组织可排除 `organoid` 和 `explant_culture`。")
-    add("")
-
-    add("## 8. 评审决定")
-    add("")
-    add(f"弱证据样本共 {fmt_int(stats.get('tier_b_matched', 0))} 个，最终只接受 {len(tier_b)} 个，其余 {n_rejected} 个剔除。"
-        "接受的三个是：")
-    add("")
-    add("| SRX | 物种 | scBaseCount 的 tissue | 接受理由 |")
-    add("| --- | --- | --- | --- |")
-    for _, row in tier_b.iterrows():
-        add(f"| {row['srx_accession']} | {row['organism']} | {row['tissue']} | "
-            f"{str(row['review_note'] or '')[:110]} |")
-    add("")
+    add(f"The lexicon flagged {fmt_int(stats.get('tier_b_matched', 0))} weak-evidence records before the SRA cross-check.")
     if not decisions.empty:
-        add(f"被剔除的 {n_rejected} 个按 tissue 归类：")
-        add("")
         rejected = decisions[decisions["decision"] == "reject"]
-        for tissue, n in rejected["tissue"].fillna("(空)").value_counts().head(15).items():
-            add(f"- `{str(tissue)[:70]}` × {n}")
-        add("")
-    add("剔除的主要三种情形：测的是别的器官而内耳字样来自疾病史或本体误标（血、肝、肺、淋巴结、视网膜、PBMC）；"
-        "中枢听觉或脑区标签（听皮层、Allen 脑区代码、脑干外侧橄榄耳蜗神经元）；"
-        "小鼠 “ear” 实为耳廓皮肤的免疫与皮肤学样本。另外两类边界样本也剔除了："
-        "组织本身就是前庭神经鞘瘤的样本（第 VIII 对颅神经鞘瘤，不是内耳感觉上皮），"
-        "以及 tissue 只写 `cristae` 的样本（这个词也指线粒体 cristae，证据不足）。")
-    add("")
-    vs_kept = samples[samples["disease"].fillna("").str.contains("schwannoma", case=False)]
-    if not vs_kept.empty:
-        add(f"注意区分：清单里仍有 {len(vs_kept)} 个样本的 `disease` 写着前庭神经鞘瘤，但它们的组织是人椭圆囊"
-            "（取自神经鞘瘤手术患者），属于真正的内耳感觉上皮，因此保留。被剔除的是组织本身即肿瘤的那些。")
-        add("")
-
-    add("## 9. scBaseCount 元信息质量问题（本轮实测）")
-    add("")
-    add("这三类问题直接影响任何基于 `tissue` 字段的检索，也是本流程为什么要做证据分级：")
-    add("")
-    add("1. **`tissue_ontology_term_id` 与自身 `tissue` 文本矛盾**。外周血 PBMC 被标为 `UBERON:0002233`（耳蜗盖膜）、"
-        "K562 细胞被标为 `UBERON:0001863`（前庭阶）、气管吸出物被标为 `UBERON:0002819`（耳蜗顶）。"
-        "因此本体 ID 只作弱证据，绝不单独据此纳入样本。")
-    add("2. **`disease` / `perturbation` 混入患者合并症与操作史**。血样标注 “high-frequency sensorineural hearing "
-        "loss”、皮肤活检标注 “cochlear implantation”、淋巴结标注 “chronic tinnitus”——测的都不是内耳组织。")
-    add("3. **自由文本形近词陷阱**：`cortical`/`cortex` 撞 `Corti`，`atherosclerotic`/`amniotic` 撞 `otic`，"
-        "胎盘 `labyrinth` 撞内耳迷路，视网膜 `macula` 撞椭圆囊 `macula`，小鼠 “ear” 通常指耳廓皮肤。"
-        f"短语级否决 + 上下文级降级两层规则共拦下 {fmt_int(stats.get('span_vetoed_hits', 0))} 处形近命中、"
-        f"整条丢弃 {fmt_int(stats.get('context_vetoed_samples', 0))} 个样本。")
-    add("")
-    add("反过来，SRA 文本检索只回捞出 2 个库内漏标样本（其中 1 个经确认为脑干组织而剔除），"
-        "说明 scBaseCount 对内耳样本的漏标率不高，问题集中在误标而非漏标。")
-    add("")
-
-    add("## 10. 复现方式")
-    add("")
-    add("```powershell")
-    add("uv venv .venv-metadata --python 3.12")
-    add("uv pip install --python .venv-metadata\\Scripts\\python.exe -r requirements.txt")
-    add(".venv-metadata\\Scripts\\python.exe scripts\\01_fetch_scbasecount_metadata.py")
-    add(".venv-metadata\\Scripts\\python.exe scripts\\02_build_term_set.py")
-    add(".venv-metadata\\Scripts\\python.exe scripts\\03_filter_inner_ear.py")
-    add(".venv-metadata\\Scripts\\python.exe scripts\\04_sra_crosscheck.py")
-    add(".venv-metadata\\Scripts\\python.exe scripts\\05_enrich_study.py")
-    add(".venv-metadata\\Scripts\\python.exe scripts\\06_build_report.py")
-    add(".venv-metadata\\Scripts\\python.exe scripts\\07_download_h5ad.py   # 可选：按清单下载 h5ad")
-    add("```")
-    add("")
-    add("词表在 `config/inner_ear_terms.yaml`，评审判定在 `config/review_decisions.csv`，两者都可直接编辑，"
-        "改完从 `03` 起重跑即可（NCBI 响应与 h5ad 体积都有本地缓存）。"
-        "若改词表后出现新的弱证据样本，`03` 会提示它们尚未评审。"
-        "设置环境变量 `NCBI_API_KEY` 可把 E-utilities 限速从 3 req/s 提到 10 req/s。")
-    add("")
+        table("Excluded samples by recorded tissue", ["Tissue", "Experiments"],
+              rejected["tissue"].fillna("(missing)").value_counts().head(15).items())
+    lines.extend(["", "Exclusions included other organs with hearing-related medical histories or incompatible ontology codes, "
+                  "central auditory tissue, mouse pinna skin, vestibular schwannoma tissue, and unqualified 'cristae' descriptions."])
+    utricle = samples["disease"].fillna("").str.contains("schwannoma", case=False)
+    if utricle.any():
+        add(f"The {int(utricle.sum())} retained records mentioning schwannoma sampled human utricular epithelium during surgery.")
+    lines.extend(["", "## Metadata checks", "",
+                  "- Blood PBMCs, K562 cells and tracheal aspirates carried cochlear UBERON terms 0002233, 0001863 and 0002819, respectively. Ontology alone was insufficient for inclusion.",
+                  "- Blood, skin and lymph-node records mentioned hearing loss, cochlear implantation or tinnitus in the clinical history.",
+                  "- Cortical/cortex and Corti, substrings matching otic, placental labyrinth, retinal macula and mouse ear skin required contextual review.",
+                  "- SRA text search recovered two records missed by the original labels. One was confirmed as brainstem tissue and excluded.",
+                  "", "## Reproduction", "",
+                  "Install the metadata dependencies in `requirements.txt`. Run scripts 01 through 06 in order to rebuild the inventory. "
+                  "The term set is in `config/inner_ear_terms.yaml`. After a vocabulary or review change, restart from script 03. "
+                  "Cached NCBI responses and object sizes can be reused. Setting `NCBI_API_KEY` enables the keyed NCBI rate limit.", ""])
     return "\n".join(lines)
+
 
 
 def main() -> None:

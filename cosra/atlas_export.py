@@ -24,6 +24,7 @@ from .atlas_prepare import (
 from .catalog import Catalog
 from .config import CosraConfig
 from .utils import (
+    recorded_path,
     assert_resource_budget,
     atomic_output,
     sha256_file,
@@ -125,7 +126,7 @@ def build_final_obs(config: CosraConfig, catalog: Catalog) -> pd.DataFrame:
 
 
 def build_final_var(config: CosraConfig, manifest: dict[str, Any]) -> pd.DataFrame:
-    source = ad.read_h5ad(Path(manifest["inputs"][0]["path"]), backed="r")
+    source = ad.read_h5ad(recorded_path(manifest["inputs"][0]["path"]), backed="r")
     try:
         var = source.var.copy()
     finally:
@@ -186,7 +187,7 @@ def _copy_csr_counts(
     indptr_out[0] = 0
     copy_chunk = 8_000_000
     for item in manifest["inputs"]:
-        with h5py.File(item["path"], "r") as source:
+        with h5py.File(recorded_path(item["path"]), "r") as source:
             x = source["X"]
             source_nnz = int(x["data"].shape[0])
             for start in range(0, source_nnz, copy_chunk):
@@ -510,7 +511,7 @@ def validate_final_atlas(
     try:
         checks["shape"] = atlas.shape == (EXPECTED_CELLS, EXPECTED_GENES)
         checks["unique_cell_index"] = bool(atlas.obs_names.is_unique)
-        source = ad.read_h5ad(Path(manifest["inputs"][0]["path"]), backed="r")
+        source = ad.read_h5ad(recorded_path(manifest["inputs"][0]["path"]), backed="r")
         try:
             checks["gene_order"] = atlas.var_names.equals(source.var_names)
         finally:
@@ -609,7 +610,7 @@ def validate_final_atlas(
 
     source_results: list[dict[str, Any]] = []
     for item in manifest["inputs"]:
-        current = sha256_file(Path(item["path"])) if verify_all_source_hashes else item["sha256"]
+        current = sha256_file(recorded_path(item["path"])) if verify_all_source_hashes else item["sha256"]
         source_results.append(
             {
                 "path": item["path"],
@@ -626,7 +627,7 @@ def validate_final_atlas(
     if audit_path.exists():
         audit = pd.read_csv(audit_path)
         for row in audit.itertuples(index=False):
-            source_path = Path(str(row.path))
+            source_path = recorded_path(str(row.path))
             current = sha256_file(source_path) if verify_all_source_hashes else str(row.sha256)
             raw_source_results.append(
                 {

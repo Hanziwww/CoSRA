@@ -10,7 +10,7 @@ Outputs (under ``data/processed/sample_master`` by default)
   inner_ear_sample_processing.csv         compact processing/treatment view
   sample_master_column_dictionary.csv     source, definition, coverage, example
   sample_master_manifest.json             one-to-one joins and QC checks
-  reports/sample_master.md                concise Chinese-language report
+  docs/reports/sample_master.md                concise report
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ DEFAULT_FULL = ROOT / "data" / "processed" / "inner_ear_samples_full.csv"
 DEFAULT_FULL_XLSX = ROOT / "data" / "processed" / "inner_ear_samples_full.xlsx"
 DEFAULT_OBS_DIR = ROOT / "data" / "processed" / "obs_profile"
 DEFAULT_OUT_DIR = ROOT / "data" / "processed" / "sample_master"
-DEFAULT_REPORT = ROOT / "reports" / "sample_master.md"
+DEFAULT_REPORT = ROOT / "docs" / "reports" / "sample_master.md"
 
 
 def parse_args() -> argparse.Namespace:
@@ -360,26 +360,17 @@ def report_text(master: pd.DataFrame, processing: pd.DataFrame, dictionary: pd.D
     annotated = int((master["local_h5ad_cell_type_nonmissing_cells"] > 0).sum())
     total_cells = int(pd.to_numeric(master["local_h5ad_n_obs"], errors="coerce").sum())
     total_mb = sum(sizes.values()) / 1_000_000
-    return f"""# 内耳 scBaseCount 样本级主表
+    return f"""# Inner-ear sample master
 
-## 产出
+| File | Contents |
+| --- | --- |
+| `inner_ear_sample_master.csv` | {n} SRA experiments and {master.shape[1]} fields from scBaseCount, SRA, BioSample, GEO, PubMed, protocols and the local observation audit |
+| `inner_ear_sample_processing.csv` | {processing.shape[1]} treatment and processing fields, one row per experiment |
+| `sample_master_column_dictionary.csv` | Source, meaning, type, completeness and examples for {len(dictionary)} fields |
 
-- `inner_ear_sample_master.csv`：`{n}` 行 × `{master.shape[1]}` 列；每行一个 SRX，保留 scBaseCount、SRA、BioSample、GEO、PubMed、协议文本、处理关键词和本地 H5AD obs 审计结果。
-- `inner_ear_sample_processing.csv`：`{processing.shape[1]}` 列的处理/扰动重点视图，仍保持每行一个 SRX。
-- `sample_master_column_dictionary.csv`：`{len(dictionary)}` 个字段的来源、定义、类型、填充率和示例。
-- 三个 CSV 合计约 `{total_mb:.2f} MB`，相对于 27 GB H5AD 很小。
+The three tables occupy {total_mb:.2f} MB. File readability, shape, accession identity and observation counts passed for {passed}/{n} samples, with {total_cells:,} observations in total. Treatment, condition or timing information is available for {treatment}/{n} samples. A public preparation or processing protocol is available for {protocols}/{n}. Source cell-type annotations are present in {annotated}/{n} files.
 
-## 覆盖与核对
-
-- 本地 H5AD 的文件可读、shape、SRX 身份和 obs 数全部通过：`{passed}/{n}`。
-- 实际 obs/cells 合计 `{total_cells:,}`；与 141 行样本清单逐样本一致。
-- 至少一个处理/条件/时间字段可用：`{treatment}/{n}`。
-- 至少一个公开制备或处理协议字段可用：`{protocols}/{n}`。
-- H5AD `cell_type` 有非空来源注释：`{annotated}/{n}` 个文件。
-
-## 设计边界
-
-主表不做生物学缺失值填补。`treatment_evidence_summary`、`processing_evidence_summary` 只是带来源标签的原值拼接；对应原始字段仍完整保留。协议关键词（解离试剂、nuclei、sorting、multiplexing、fixation、10x chemistry、pipeline）表示文本命中，不等同于人工方法学判定。H5AD `cell_type` 也是来源注释，本表不把它升级为独立验证后的内耳细胞注释。
+Missing biological metadata remain missing. The treatment and processing summaries retain the original source labels and values. Matches for dissociation reagents, nuclei, sorting, multiplexing, fixation, 10x chemistry and processing pipelines identify text evidence. Source cell-type labels retain their original provenance.
 """
 
 

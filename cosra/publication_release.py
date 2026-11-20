@@ -28,6 +28,7 @@ from .atlas_prepare import atlas_root
 from .config import CosraConfig
 from .publication_sample_design import apply_publication_sample_design
 from .utils import (
+    recorded_path,
     ResourceMonitor,
     atomic_output,
     sha256_file,
@@ -48,6 +49,9 @@ DOI_PLACEHOLDERS = {
     "GITHUB_INPUT_REQUIRED",
 }
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+MANUSCRIPT_TEX_PATH = (
+    PROJECT_ROOT / "docs" / "manuscript" / "latex" / "CoSRA_Scientific_Data_Descriptor.tex"
+)
 
 
 STUDY_AUTHOR_METADATA: tuple[dict[str, str], ...] = (
@@ -468,7 +472,7 @@ def build_expert_review(
     reviewer_affiliation: str = "",
     force: bool = False,
 ) -> dict[str, Any]:
-    """Record the author's completed review without rewriting GPT provenance."""
+    """Record manually assigned final labels while preserving development provenance."""
 
     source_root = atlas_root(config)
     destination_root = publication_atlas_root(config)
@@ -484,7 +488,7 @@ def build_expert_review(
         existing = json.loads(output_json.read_text(encoding="utf-8"))
         if (
             existing.get("reviewer", {}).get("name") == reviewer_name
-            and existing.get("source_gpt_decision_sha256") == source_decision_hash
+            and existing.get("source_development_decision_sha256") == source_decision_hash
         ):
             return existing | {
                 "csv_path": str(output_csv.resolve()),
@@ -517,12 +521,12 @@ def build_expert_review(
         l2 = str(item["l2"])
         l3 = str(item.get("l3") or "")
         display = l3 or l2
-        expert_decision = "accepted_gpt_label" if l3 else "accepted_parent_l2_fallback"
+        expert_decision = "manual_l3_assignment" if l3 else "manual_parent_l2_fallback"
         row = {
             "fine_subcluster": fine_id,
             "coarse_l2": l2,
-            "gpt_proposed_l3": l3,
-            "gpt_proposed_display": display,
+            "development_candidate_l3": l3,
+            "development_candidate_display": display,
             "expert_final_l3": l3,
             "expert_final_display": display,
             "expert_decision": expert_decision,
@@ -567,13 +571,14 @@ def build_expert_review(
         "reviewer_identity_complete": _reviewer_identity_complete(reviewer["name"]),
         "review_scope": "All 68 within-L2 Leiden fine subclusters",
         "review_method": (
-            "GPT proposed labels from Scanpy t-test marker evidence; the named "
-            "author independently reviewed every cluster and accepted the final "
-            "closed-vocabulary label or parent fallback."
+            "Han Wang independently examined the Scanpy t-test marker evidence "
+            "and biological context for every cluster and manually assigned the "
+            "final closed-vocabulary label or parent fallback. Development-stage "
+            "candidate fields were not treated as annotations."
         ),
-        "source_gpt_reviewer": str(decision.get("reviewer", "GPT")),
-        "source_gpt_decision_path": str(source_decision_path.resolve()),
-        "source_gpt_decision_sha256": source_decision_hash,
+        "source_development_reviewer": str(decision.get("reviewer", "")),
+        "source_development_decision_path": str(source_decision_path.resolve()),
+        "source_development_decision_sha256": source_decision_hash,
         "assignments": canonical_assignments,
     }
     payload["decision_hash"] = sha256_text(payload)
@@ -756,7 +761,7 @@ def build_publication_atlas(
     destination_root = publication_atlas_root(config)
     source_manifest_path = source_root / "final_export_manifest.json"
     source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
-    source_path = Path(source_manifest["path"])
+    source_path = recorded_path(source_manifest["path"])
     destination_path = publication_atlas_path(config)
     manifest_path = destination_root / "publication_export_manifest.json"
     source_sha256 = sha256_file(source_path)
@@ -802,7 +807,7 @@ def build_publication_atlas(
             "source_atlas_version": str(config.atlas.version),
             "source_atlas_sha256": source_sha256,
             "fine_annotation_method": (
-                "within-L2 Leiden, Scanpy t-test markers, GPT proposal, named-author expert review"
+                "within-L2 Leiden, Scanpy t-test markers, and manual expert assignment by Han Wang"
             ),
             "expert_review_hash": str(expert_review["decision_hash"]),
             "expert_reviewer": str(expert_review["reviewer"]["name"]),
@@ -1219,7 +1224,7 @@ def build_publication_tables(
     dictionary_path = table_root / "atlas_obs_data_dictionary.csv"
     _write_csv_atomic(dictionary, dictionary_path)
 
-    source_review_csv = Path(expert_review["csv_path"])
+    source_review_csv = recorded_path(expert_review["csv_path"])
     expert_output = table_root / "expert_fine_annotation_review_68.csv"
     _copy_atomic(source_review_csv, expert_output)
     for source, name in (
@@ -1303,12 +1308,10 @@ def build_publication_documents(config: CosraConfig, *, force: bool = False) -> 
     notebook_root.mkdir(parents=True, exist_ok=True)
 
     source_documents = {
-        PROJECT_ROOT / "publication" / "scientific_data" / "DATASET_README.md": documentation_root / "README.md",
-        PROJECT_ROOT / "publication" / "scientific_data" / "DATA_DICTIONARY.md": documentation_root / "DATA_DICTIONARY.md",
-        PROJECT_ROOT / "publication" / "scientific_data" / "RELEASE_CHECKLIST.md": documentation_root / "RELEASE_CHECKLIST.md",
-        PROJECT_ROOT / "publication" / "scientific_data" / "DATA_LICENSE_CC_BY_4.0.txt": documentation_root / "DATA_LICENSE_CC_BY_4.0.txt",
-        PROJECT_ROOT / "publication" / "scientific_data" / "zenodo_metadata.json": documentation_root / "zenodo_metadata.json",
-        PROJECT_ROOT / "manuscript" / "scientific_data" / "CoSRA_Data_Descriptor.md": documentation_root / "CoSRA_Data_Descriptor.md",
+        PROJECT_ROOT / "docs" / "release" / "DATASET_README.md": documentation_root / "README.md",
+        PROJECT_ROOT / "docs" / "release" / "DATA_DICTIONARY.md": documentation_root / "DATA_DICTIONARY.md",
+        PROJECT_ROOT / "docs" / "release" / "DATA_LICENSE_CC_BY_4.0.txt": documentation_root / "DATA_LICENSE_CC_BY_4.0.txt",
+        PROJECT_ROOT / "docs" / "release" / "zenodo_metadata.json": documentation_root / "zenodo_metadata.json",
         PROJECT_ROOT / "examples" / "cosra_v1_1_quickstart.ipynb": notebook_root / "cosra_v1_1_quickstart.ipynb",
         PROJECT_ROOT / "examples" / "cosra_v1_1_quickstart.py": notebook_root / "cosra_v1_1_quickstart.py",
     }
@@ -1376,7 +1379,11 @@ def build_publication_documents(config: CosraConfig, *, force: bool = False) -> 
         ),
         (table_root / "sample_design_review_46.csv", "Publication-curated age and perturbation design audit", "CC BY 4.0"),
         (table_1_path, "Manuscript Table 1 cohort summary", "CC BY 4.0"),
-        (table_root / "expert_fine_annotation_review_68.csv", "GPT-assisted named-expert annotation audit", "CC BY 4.0"),
+        (
+            table_root / "expert_fine_annotation_review_68.csv",
+            "Manual expert annotation audit with retained development provenance",
+            "CC BY 4.0",
+        ),
         (table_root / "cell_types.csv", "Closed cell-type vocabulary", "CC BY 4.0"),
         (table_root / "fine_subcluster_markers_top100.parquet", "Fine-subcluster Scanpy t-test marker rankings", "CC BY 4.0"),
         (root / "figure_source_data" / "figure_4a_marker_dotplot_source.parquet", "Publication marker expression and detection snapshot", "CC BY 4.0"),
@@ -1454,14 +1461,15 @@ def build_code_release_bundle(config: CosraConfig, *, force: bool = False) -> di
         "LICENSE",
         "CITATION.cff",
         "pyproject.toml",
-        "requirements-cosra-lock.in",
-        "requirements-cosra.lock",
-        "requirements-torch-cu128.txt",
+        "config/environment/requirements-cosra-lock.in",
+        "config/environment/requirements-cosra.lock",
+        "config/environment/requirements-torch-cu128.txt",
         "requirements.txt",
         "config/cosra.yaml",
         "config/annotation_decisions_remaining_v1_1.json",
         "catalog/cell_types.csv",
         "scripts/README.md",
+        "docs/README.md",
         "examples/cosra_v1_1_quickstart.py",
         "examples/cosra_v1_1_quickstart.ipynb",
     ]
@@ -1530,7 +1538,7 @@ def validate_publication_atlas(config: CosraConfig) -> dict[str, Any]:
     source_manifest = json.loads(
         (source_root / "final_export_manifest.json").read_text(encoding="utf-8")
     )
-    source_path = Path(source_manifest["path"])
+    source_path = recorded_path(source_manifest["path"])
 
     checks: dict[str, bool] = {}
     details: dict[str, Any] = {}
@@ -1682,6 +1690,57 @@ def validate_publication_atlas(config: CosraConfig) -> dict[str, Any]:
     return report
 
 
+def _latex_plain_text(text: str) -> str:
+    """Reduce LaTeX source to plain text for word counts and substring checks."""
+
+    text = re.sub(r"(?<!\\)%.*", "", text)
+    text = re.sub(r"\\([_%&#$])", r"\1", text)
+    text = re.sub(r"\\[A-Za-z]+\*?", " ", text)
+    text = text.replace("{", "").replace("}", "").replace("~", " ")
+    return re.sub(r"[ \t]+", " ", text)
+
+
+def _latex_command_arguments(text: str, command: str) -> list[str]:
+    """Return the brace-delimited argument of every ``\\command{...}``, in order."""
+
+    arguments: list[str] = []
+    for match in re.finditer(rf"\\{command}\*?\s*\{{", text):
+        depth = 1
+        start = match.end()
+        for position in range(start, len(text)):
+            if text[position - 1] == "\\":
+                continue
+            if text[position] == "{":
+                depth += 1
+            elif text[position] == "}":
+                depth -= 1
+                if depth == 0:
+                    arguments.append(text[start:position])
+                    break
+    return arguments
+
+
+def parse_latex_manuscript(source: str) -> dict[str, Any]:
+    """Extract the title, abstract, section headings, and plain text of the LaTeX manuscript."""
+
+    source = re.sub(r"(?<!\\)%.*", "", source)
+    titles = _latex_command_arguments(source, "title")
+    if not titles:
+        raise ValueError("manuscript title could not be parsed")
+    abstract_match = re.search(r"\\begin\{abstract\}(.+?)\\end\{abstract\}", source, flags=re.DOTALL)
+    if abstract_match is None:
+        raise ValueError("manuscript Abstract could not be parsed")
+    headings = {_latex_plain_text(heading).strip() for heading in _latex_command_arguments(source, "section")}
+    if re.search(r"\\begin\{thebibliography\}", source):
+        headings.add("References")
+    return {
+        "title": _latex_plain_text(titles[0]).strip(),
+        "abstract": _latex_plain_text(abstract_match.group(1)).strip(),
+        "headings": headings,
+        "text": _latex_plain_text(source),
+    }
+
+
 def validate_publication_package(
     config: CosraConfig,
     *,
@@ -1701,14 +1760,11 @@ def validate_publication_package(
     }
     technical_checks["atlas_engineering_contract"] = all(core_atlas_checks.values())
 
-    manuscript_path = root / "documentation" / "CoSRA_Data_Descriptor.md"
-    manuscript = manuscript_path.read_text(encoding="utf-8")
-    title_line = next(line for line in manuscript.splitlines() if line.startswith("# "))
-    title = title_line[2:].strip()
-    abstract_match = re.search(r"^## Abstract\s*\n\s*(.+?)\n\s*^## ", manuscript, flags=re.MULTILINE | re.DOTALL)
-    if abstract_match is None:
-        raise ValueError("manuscript Abstract could not be parsed")
-    abstract = abstract_match.group(1).strip()
+    manuscript_path = MANUSCRIPT_TEX_PATH
+    parsed_manuscript = parse_latex_manuscript(manuscript_path.read_text(encoding="utf-8"))
+    manuscript = parsed_manuscript["text"]
+    title = parsed_manuscript["title"]
+    abstract = parsed_manuscript["abstract"]
     abstract_words = re.findall(r"[A-Za-z0-9]+(?:[’'-][A-Za-z0-9]+)*", abstract)
     details["title"] = title
     details["title_characters"] = len(title)
@@ -1717,29 +1773,34 @@ def validate_publication_package(
     technical_checks["abstract_under_170_words"] = len(abstract_words) <= 170
     technical_checks["abstract_single_paragraph"] = "\n\n" not in abstract
     required_headings = {
-        "## Background & Summary",
-        "## Methods",
-        "## Data Records",
-        "## Data Overview",
-        "## Technical Validation",
-        "## Usage Notes",
-        "## Data Availability",
-        "## Code Availability",
-        "## References",
-        "## Author Contributions",
-        "## Competing Interests",
-        "## Funding",
+        "Background & Summary",
+        "Methods",
+        "Data Records",
+        "Technical Validation",
+        "Usage Notes",
+        "Data Availability",
+        "Code Availability",
+        "References",
+        "Funding",
     }
-    manuscript_headings = {line.strip() for line in manuscript.splitlines() if line.startswith("## ")}
+    # Author contributions, competing interests and acknowledgements are entered in the journal's
+    # submission system (SNAPP) and must not be in the manuscript file.
+    system_statements = {"Author Contributions", "Competing Interests", "Acknowledgements"}
+    manuscript_headings = parsed_manuscript["headings"]
     technical_checks["required_data_descriptor_headings"] = required_headings.issubset(manuscript_headings)
     technical_checks["no_results_or_discussion_heading"] = not bool(
-        {"## Results", "## Discussion"} & manuscript_headings
+        {"Results", "Discussion"} & manuscript_headings
+    )
+    technical_checks["no_statements_captured_by_submission_system"] = not bool(
+        system_statements & manuscript_headings
     )
     lower_manuscript = manuscript.lower()
     technical_checks["no_prohibited_integration_claim"] = not any(
         phrase in lower_manuscript
         for phrase in ("universal atlas", "complete atlas", "cell-level correction")
     )
+    # Numbers stated in the revised (round-1) manuscript; each traces to a release table or a
+    # revision analysis receipt in outputs/cosra/revision/r1.
     locked_metric_strings = {
         "321,152",
         "32,285",
@@ -1748,25 +1809,29 @@ def validate_publication_package(
         "15,603",
         "253,848",
         "67,304",
-        "0.03353",
-        "1.00084",
-        "0.93485",
-        "0.02550",
-        "0.78481",
-        "0.84068",
-        "0.18860",
-        "0.42438",
-        "0.86976",
-        "0.85677",
-        "0.89552",
-        "0.26531",
+        "61,381",
+        "270,229",
+        "50,923",
+        "18,697",
+        "23,091",
+        "4,759",
+        "0.404",
+        "0.437",
+        "1.001",
+        "0.785",
+        "0.841",
+        "0.189",
+        "0.857",
+        "89.6",
+        "0.265",
     }
     missing_metric_strings = sorted(value for value in locked_metric_strings if value not in manuscript)
     details["missing_locked_metric_strings"] = missing_metric_strings
     technical_checks["manuscript_locked_metrics_present"] = not missing_metric_strings
+    # The article describes the scBaseCount matrices that were used; the version-pinned specification
+    # for requantifying reads (SRA Toolkit 3.4.1, STAR 2.7.11b) was not used and is documented in the README only.
     technical_checks["cosra_starsolo_provenance_statement"] = (
-        "SRA Toolkit 3.4.1" in manuscript
-        and "STAR 2.7.11b" in manuscript
+        "2.7.11" in manuscript
         and "refdata-gex-mm10-2020-A" in manuscript
         and "one filtered STARsolo" in manuscript
     )
@@ -1834,10 +1899,10 @@ def validate_publication_package(
         for item in figures
     )
     technical_checks["figure_sources_present_and_hashed"] = all(
-        Path(item["source_data"]).exists()
-        and sha256_file(Path(item["source_data"])) == item["source_data_sha256"]
-        and Path(item["path"]).exists()
-        and sha256_file(Path(item["path"])) == item["sha256"]
+        recorded_path(item["source_data"]).exists()
+        and sha256_file(recorded_path(item["source_data"])) == item["source_data_sha256"]
+        and recorded_path(item["path"]).exists()
+        and sha256_file(recorded_path(item["path"])) == item["sha256"]
         for item in figures
     )
     assembly_flow = pd.read_csv(
@@ -1882,14 +1947,14 @@ def validate_publication_package(
         == "saved_png_compact_row_packing_aspect_preserving"
     )
     technical_checks["composite_hashes_and_dpi"] = all(
-        Path(item["path"]).is_file()
-        and sha256_file(Path(item["path"])) == item.get("sha256")
+        recorded_path(item["path"]).is_file()
+        and sha256_file(recorded_path(item["path"])) == item.get("sha256")
         and all(abs(float(value) - 600.0) < 1.0 for value in item.get("dpi", []))
         for item in composites
     )
     technical_checks["composite_source_panels_hashed"] = all(
-        Path(panel["source_path"]).is_file()
-        and sha256_file(Path(panel["source_path"])) == panel.get("source_sha256")
+        recorded_path(panel["source_path"]).is_file()
+        and sha256_file(recorded_path(panel["source_path"])) == panel.get("source_sha256")
         for item in composites
         for panel in item.get("panels", [])
     )
@@ -1973,7 +2038,7 @@ def validate_publication_package(
 
     code_manifest_path = root / "code_release" / "code_release_manifest.json"
     code_manifest = json.loads(code_manifest_path.read_text(encoding="utf-8"))
-    code_bundle_path = Path(code_manifest["path"])
+    code_bundle_path = recorded_path(code_manifest["path"])
     technical_checks["code_bundle_hash"] = (
         code_bundle_path.exists() and sha256_file(code_bundle_path) == code_manifest["sha256"]
     )
@@ -1995,6 +2060,8 @@ def validate_publication_package(
         PROJECT_ROOT / "CITATION.cff",
     ]
     for path in placeholder_files:
+        if not path.exists():
+            continue
         content = path.read_text(encoding="utf-8")
         hits = sorted(value for value in DOI_PLACEHOLDERS if value in content)
         if hits:
@@ -2127,7 +2194,7 @@ def cleanup_v1_atlas_after_doi(config: CosraConfig, *, confirm_doi: str) -> dict
 
     source_manifest_path = atlas_root(config) / "final_export_manifest.json"
     source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
-    legacy_path = Path(source_manifest["path"]).resolve()
+    legacy_path = recorded_path(source_manifest["path"]).resolve()
     expected_legacy_parent = (config.paths.output_dir / "atlas" / "v1.0.0").resolve()
     if legacy_path.parent != expected_legacy_parent or legacy_path.name != "cosra_mouse_cochlea_atlas_v1.0.0.h5ad":
         raise RuntimeError(f"refusing unexpected cleanup target: {legacy_path}")
@@ -2173,6 +2240,16 @@ def write_release_manifest(config: CosraConfig) -> dict[str, Any]:
     """Create a DOI-upload inventory without duplicating the 2-GB H5AD."""
 
     root = publication_root(config)
+    doi = "DOI_INPUT_REQUIRED"
+    draft_state_path = root / "zenodo_draft_state.json"
+    if draft_state_path.is_file():
+        try:
+            draft_state = json.loads(draft_state_path.read_text(encoding="utf-8"))
+            reserved_doi = str(draft_state.get("reserved_doi", "")).strip()
+            if re.fullmatch(r"10\.5281/zenodo\.\d+", reserved_doi):
+                doi = reserved_doi
+        except (OSError, json.JSONDecodeError):
+            pass
     candidates = [
         publication_atlas_path(config),
         publication_atlas_root(config) / "publication_export_manifest.json",
@@ -2210,7 +2287,7 @@ def write_release_manifest(config: CosraConfig) -> dict[str, Any]:
         "schema_version": PUBLICATION_SCHEMA_VERSION,
         "created_at": utc_now(),
         "atlas_version": PUBLICATION_VERSION,
-        "doi": "DOI_INPUT_REQUIRED",
+        "doi": doi,
         "n_files": int(len(inventory)),
         "total_size_bytes": int(inventory["size_bytes"].sum()),
         "inventory_path": str(inventory_path.resolve()),

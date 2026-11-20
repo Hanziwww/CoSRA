@@ -16,7 +16,7 @@ from scipy import sparse
 from .atlas_model import _stratified_indices
 from .atlas_prepare import atlas_root
 from .config import CosraConfig
-from .utils import atomic_output, sha256_file, utc_now, write_json_atomic
+from .utils import recorded_path, atomic_output, sha256_file, utc_now, write_json_atomic
 
 
 def _write_npy_atomic(path: Path, values: np.ndarray) -> None:
@@ -408,7 +408,7 @@ def _read_global_rows(
             continue
         group = requested.loc[selected].sort_values("atlas_source_row", kind="mergesort")
         local_rows = group["atlas_source_row"].to_numpy(dtype=np.int64)
-        source = ad.read_h5ad(Path(item["path"]), backed="r")
+        source = ad.read_h5ad(recorded_path(item["path"]), backed="r")
         try:
             matrix = source[local_rows, :].X
             if hasattr(matrix, "to_memory"):

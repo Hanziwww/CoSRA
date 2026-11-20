@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .config import CosraConfig
 from .publication_release import publication_root
-from .utils import atomic_output, sha256_file, utc_now, write_json_atomic
+from .utils import recorded_path, atomic_output, sha256_file, utc_now, write_json_atomic
 
 
 COMPOSITE_DPI = 600
@@ -461,8 +461,8 @@ def compose_publication_figures(config: CosraConfig, *, force: bool = False) -> 
     if manifest_path.exists() and not force:
         existing = json.loads(manifest_path.read_text(encoding="utf-8"))
         if existing.get("schema_version") == 3 and all(
-            Path(item["path"]).is_file()
-            and sha256_file(Path(item["path"])) == item.get("sha256")
+            recorded_path(item["path"]).is_file()
+            and sha256_file(recorded_path(item["path"])) == item.get("sha256")
             for item in existing.get("composites", [])
         ):
             return existing | {"reused": True}
